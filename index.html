@@ -533,43 +533,50 @@
     }
 
     function computeMonthMetrics(ym) {
+      const currentYM = TODAY_STR.slice(0, 7);
+      let startingBalance = state.currentBalance;
+      if (ym > currentYM) {
+        const prevM = computeMonthMetrics(shiftMonth(ym, -1));
+        startingBalance = prevM.projectedEndOfMonth;
+      }
+
       const txs = getMonthTransactions(ym);
       const totalDays = daysInMonth(ym);
       const dailyAllowancePerDay = (Number(state.dailyBudgetMonthly) || 0) / totalDays;
 
-      const incomes = txs.filter(t => t.kind === 'income');
-      const fixedExpenses = txs.filter(t => t.kind === 'expense');
-      const dailyTxs = txs.filter(t => t.kind === 'daily');
-      const savingTxs = txs.filter(t => t.kind === 'saving_transfer');
+      const incomes = txs.filter(t => t.kind === 'income' && t.status !== 'paid_external');
+      const fixedExpenses = txs.filter(t => t.kind === 'expense' && t.status !== 'paid_external');
+      const dailyTxs = txs.filter(t => t.kind === 'daily' && t.status !== 'paid_external');
+      const savingTxs = txs.filter(t => t.kind === 'saving_transfer' && t.status !== 'paid_external');
 
       const totalIncome = incomes.reduce((s, t) => s + t.amount, 0);
       const totalFixedExpenses = fixedExpenses.reduce((s, t) => s + t.amount, 0);
       const totalDailySpent = dailyTxs.reduce((s, t) => s + t.amount, 0);
       const totalSavedMonth = savingTxs.reduce((s, t) => s + t.amount, 0);
 
-      // Na metodologia Breno (v1.2.7), Custo de Vida considera Despesas Fixas + Previsão Diária (ou o maior entre realizado e previsto)
       const effectiveDailyCost = Math.max(totalDailySpent, Number(state.dailyBudgetMonthly) || 0);
       const custoDeVida = totalFixedExpenses + effectiveDailyCost;
       const performance = totalIncome - custoDeVida;
 
-      // Diário Médio
-      const isCurrentMonth = ym === TODAY_STR.slice(0, 7);
+      const isCurrentMonth = ym === currentYM;
       const elapsedDays = isCurrentMonth ? Number(TODAY_STR.split('-')[2]) : totalDays;
       const diarioMedio = elapsedDays > 0 ? totalDailySpent / elapsedDays : 0;
 
-      // Cartões no mês
       const cardTotal = fixedExpenses.filter(t => t.source === 'card').reduce((s, t) => s + t.amount, 0);
       const accountPendingExpenses = fixedExpenses.filter(t => t.source === 'account' && t.status === 'planned').reduce((s, t) => s + t.amount, 0);
       const cardPending = fixedExpenses.filter(t => t.source === 'card' && t.status === 'planned').reduce((s, t) => s + t.amount, 0);
       const pendingIncome = incomes.filter(t => t.status === 'planned').reduce((s, t) => s + t.amount, 0);
 
-      // Projeção restante da cota diária no mês atual
-      const remainingDays = isCurrentMonth ? Math.max(0, totalDays - Number(TODAY_STR.split('-')[2])) : totalDays;
       const remainingDailyForecast = Math.max(0, (Number(state.dailyBudgetMonthly) || 0) - totalDailySpent);
 
-      const projectedEndOfMonth = state.currentBalance + pendingIncome - accountPendingExpenses - cardPending - remainingDailyForecast;
+      // Para meses futuros, também considera renda já marcada como paga/planejada daquele mês e gastos do mês
+      const projectedEndOfMonth = isCurrentMonth
+        ? (startingBalance + pendingIncome - accountPendingExpenses - cardPending - remainingDailyForecast)
+        : (startingBalance + totalIncome - totalFixedExpenses - totalSavedMonth - effectiveDailyCost);
 
       return {
+        startingBalance,
+        isFutureMonth: ym > currentYM,
         txs,
         incomes,
         fixedExpenses,
@@ -697,12 +704,10 @@
           <div class="lg:col-span-1 bg-white rounded-2xl border border-slate-200 p-5 shadow-xs flex flex-col justify-between space-y-4">
             <div>
               <div class="flex items-center justify-between">
-                <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">Saldo em Conta Hoje</span>
-                <button id="btnEditBalance" class="text-xs text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1">
-                  <i data-lucide="pencil" class="w-3.5 h-3.5"></i> Ajustar
-                </button>
+                <span class="text-xs font-medium text-slate-500 uppercase tracking-wider">${m.isFutureMonth ? 'Saldo Inicial Previsto (Mês Anterior)' : 'Saldo em Conta Hoje'}</span>
+                ${!m.isFutureMonth ? `<button id="btnEditBalance" class="text-xs text-blue-600 hover:text-blue-700 font-medium flex items-center gap-1"><i data-lucide="pencil" class="w-3.5 h-3.5"></i> Ajustar</button>` : ''}
               </div>
-              <div class="text-3xl font-bold text-slate-900 mt-1 tabular-nums">${fmtBRL(state.currentBalance)}</div>
+              <div class="text-3xl font-bold ${m.startingBalance < 0 ? 'text-rose-600' : 'text-slate-900'} mt-1 tabular-nums">${fmtBRL(m.startingBalance)}</div>
             </div>
 
             <div class="p-3.5 rounded-xl ${hasRisk ? 'bg-slate-100 border border-slate-300' : 'bg-blue-50 border border-blue-100'}">
@@ -806,7 +811,7 @@
       `;
 
       // Bind events
-      document.getElementById('btnEditBalance').addEventListener('click', openEditBalanceModal);
+      const btnBal = document.getElementById('btnEditBalance'); if (btnBal) btnBal.addEventListener('click', openEditBalanceModal);
       document.getElementById('btnQuickDaily').addEventListener('click', openDailyModal);
       document.getElementById('btnOpenHorizonDetail').addEventListener('click', () => openHorizonModal(horizon));
       document.getElementById('btnGoMovimentacoes').addEventListener('click', () => { activeTab = 'movimentacoes'; render(); });
@@ -1070,7 +1075,7 @@
     // =========================================================
     function renderMovimentacoes(container) {
       const m = computeMonthMetrics(selectedYearMonth);
-      let list = m.txs;
+      let list = filterStatus === 'paid_external' ? m.txs : m.txs.filter(t => t.status !== 'paid_external');
 
       if (filterType === 'subscriptions') list = list.filter(t => t.recurrence === 'monthly' && t.kind === 'expense');
       else if (filterType !== 'all') list = list.filter(t => t.kind === filterType);
@@ -1109,7 +1114,16 @@
               <option value="all" ${filterStatus === 'all' ? 'selected' : ''}>Todos status</option>
               <option value="paid" ${filterStatus === 'paid' ? 'selected' : ''}>Pago / Recebido</option>
               <option value="planned" ${filterStatus === 'planned' ? 'selected' : ''}>Previsto</option>
+              <option value="paid_external" ${filterStatus === 'paid_external' ? 'selected' : ''}>Pagas sem descontar</option>
             </select>
+          </div>
+          <div class="flex items-center gap-2 text-xs">
+            <button id="btnTabMovNormal" class="px-3 py-1.5 rounded-xl font-medium transition ${filterStatus !== 'paid_external' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+              Extrato do Mês
+            </button>
+            <button id="btnTabMovExternal" class="px-3 py-1.5 rounded-xl font-medium transition ${filterStatus === 'paid_external' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-600 hover:bg-slate-200'}">
+              Pagas sem descontar (${m.txs.filter(t => t.status === 'paid_external').length})
+            </button>
           </div>
 
           <div class="space-y-2">
@@ -1133,7 +1147,7 @@
                           ${t.tag ? `<span class="text-[10px] px-2 py-0.5 rounded-full ${tagStyle.bg} ${tagStyle.text} font-medium">${t.tag}</span>` : ''}
                         </div>
                         <div class="text-[11px] text-slate-500 mt-0.5">
-                          ${fmtDateBR(t.date)} • ${t.source === 'card' ? ((getCardById(t.cardId) || {}).name || 'Cartão') : 'Conta'} • ${t.status === 'paid' ? 'Efetivado' : 'Previsto'}
+                          ${fmtDateBR(t.date)} • ${t.source === 'card' ? ((getCardById(t.cardId) || {}).name || 'Cartão') : 'Conta'} • ${t.status === 'paid_external' ? 'Pago sem descontar' : (t.status === 'paid' ? 'Efetivado' : 'Previsto')}
                         </div>
                       </div>
                     </div>
@@ -1141,6 +1155,11 @@
                       <span class="text-xs sm:text-sm font-semibold tabular-nums ${isInc ? 'text-blue-600' : 'text-slate-900'}">
                         ${isInc ? '+' : '-'}${fmtBRL(t.amount)}
                       </span>
+                      ${t.kind !== 'income' ? (
+                        t.status === 'paid_external'
+                          ? `<button data-undo-external="${t.isVirtual ? t.baseId : t.id}" class="px-2 py-1 text-[11px] font-medium text-blue-700 bg-blue-50 hover:bg-blue-100 rounded-lg transition" title="Desfazer e voltar para Previsto">Desfazer</button>`
+                          : `<button data-paid-external="${t.isVirtual ? t.baseId : t.id}" class="p-1.5 text-slate-400 hover:text-emerald-600 rounded-lg hover:bg-slate-100" title="Marcar como pago sem descontar do meu saldo"><i data-lucide="hand-coins" class="w-4 h-4"></i></button>`
+                      ) : ''}
                       <button data-edit-tx="${t.isVirtual ? t.baseId : t.id}" class="p-1.5 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-slate-100" title="Editar">
                         <i data-lucide="pencil" class="w-4 h-4"></i>
                       </button>
@@ -1159,6 +1178,8 @@
       document.getElementById('movSearch').addEventListener('input', (e) => { searchQuery = e.target.value; render(); });
       document.getElementById('movFilterType').addEventListener('change', (e) => { filterType = e.target.value; render(); });
       document.getElementById('movFilterStatus').addEventListener('change', (e) => { filterStatus = e.target.value; render(); });
+      document.getElementById('btnTabMovNormal').addEventListener('click', () => { if (filterStatus === 'paid_external') filterStatus = 'all'; render(); });
+      document.getElementById('btnTabMovExternal').addEventListener('click', () => { filterStatus = 'paid_external'; render(); });
 
 
     }
@@ -1168,7 +1189,7 @@
     // =========================================================
     function renderCartoes(container) {
       const m = computeMonthMetrics(selectedYearMonth);
-      const allCardTxs = m.txs.filter(t => t.source === 'card');
+      const allCardTxs = m.txs.filter(t => t.source === 'card' && t.status !== 'paid_external');
       const totalFaturasMes = allCardTxs.reduce((s, t) => s + t.amount, 0);
       const totalLimiteGeral = state.cards.reduce((s, c) => s + (Number(c.limit) || 0), 0);
       const subscriptions = m.txs.filter(t => t.recurrence === 'monthly' && t.kind === 'expense');
@@ -1430,6 +1451,28 @@
     // =========================================================
     // AÇÕES & MODAIS INTERATIVOS
     // =========================================================
+    function markPaidExternal(id) {
+      const tx = state.transactions.find(t => t.id === id);
+      if (!tx) return;
+      if (tx.status === 'paid' && tx.source === 'account') {
+        if (tx.kind === 'income') state.currentBalance -= tx.amount;
+        else state.currentBalance += tx.amount;
+      }
+      tx.status = 'paid_external';
+      saveState();
+      showToast('Marcado como pago sem descontar do seu saldo!');
+      render();
+    }
+
+    function undoPaidExternal(id) {
+      const tx = state.transactions.find(t => t.id === id);
+      if (!tx) return;
+      tx.status = 'planned';
+      saveState();
+      showToast('Desfeito! Voltou para Previsto.');
+      render();
+    }
+
     function toggleTransactionStatus(id) {
       let tx = state.transactions.find(t => t.id === id);
       if (!tx) return;
@@ -1585,6 +1628,7 @@
               <select id="etxStatus" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
                 <option value="planned" ${tx.status === 'planned' ? 'selected' : ''}>Previsto (Futuro)</option>
                 <option value="paid" ${tx.status === 'paid' ? 'selected' : ''}>Já Pago / Recebido</option>
+                <option value="paid_external" ${tx.status === 'paid_external' ? 'selected' : ''}>Pago sem descontar (Terceiros)</option>
               </select>
             </div>
           </div>
@@ -2508,6 +2552,16 @@
       const toggleBtn = e.target.closest('[data-toggle-paid]');
       if (toggleBtn) {
         toggleTransactionStatus(toggleBtn.dataset.togglePaid);
+        return;
+      }
+      const extBtn = e.target.closest('[data-paid-external]');
+      if (extBtn) {
+        markPaidExternal(extBtn.dataset.paidExternal);
+        return;
+      }
+      const undoExtBtn = e.target.closest('[data-undo-external]');
+      if (undoExtBtn) {
+        undoPaidExternal(undoExtBtn.dataset.undoExternal);
         return;
       }
     });
