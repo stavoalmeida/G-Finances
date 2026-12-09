@@ -237,13 +237,57 @@
       { id: 'slate', label: 'Cinza', bg: 'bg-slate-100', text: 'text-slate-700', border: 'border-slate-200', dot: 'bg-slate-500' }
     ];
 
+    const CARD_THEMES = [
+      { id: 'blue', grad: 'from-slate-800 to-blue-900', accent: 'bg-blue-400', badgeBg: 'bg-blue-50', badgeText: 'text-blue-700' },
+      { id: 'indigo', grad: 'from-indigo-900 to-slate-900', accent: 'bg-indigo-400', badgeBg: 'bg-indigo-50', badgeText: 'text-indigo-700' },
+      { id: 'emerald', grad: 'from-emerald-800 to-slate-900', accent: 'bg-emerald-400', badgeBg: 'bg-emerald-50', badgeText: 'text-emerald-700' },
+      { id: 'rose', grad: 'from-rose-800 to-slate-900', accent: 'bg-rose-400', badgeBg: 'bg-rose-50', badgeText: 'text-rose-700' },
+      { id: 'amber', grad: 'from-amber-700 to-slate-900', accent: 'bg-amber-400', badgeBg: 'bg-amber-50', badgeText: 'text-amber-800' },
+      { id: 'cyan', grad: 'from-cyan-800 to-slate-900', accent: 'bg-cyan-400', badgeBg: 'bg-cyan-50', badgeText: 'text-cyan-700' },
+      { id: 'violet', grad: 'from-violet-800 to-slate-900', accent: 'bg-violet-400', badgeBg: 'bg-violet-50', badgeText: 'text-violet-700' },
+      { id: 'slate', grad: 'from-slate-700 to-slate-900', accent: 'bg-slate-400', badgeBg: 'bg-slate-100', badgeText: 'text-slate-700' }
+    ];
+
+    function getCardTheme(card, idx = 0) {
+      if (card && card.colorId) {
+        const found = CARD_THEMES.find(t => t.id === card.colorId);
+        if (found) return found;
+      }
+      return CARD_THEMES[idx % CARD_THEMES.length];
+    }
+
+    function getCardById(cardId) {
+      return state.cards.find(c => c.id === cardId) || state.cards[0] || null;
+    }
+
+    function computeCardInvoiceDate(purchaseDateIso, card, parcelOffset = 0) {
+      if (!card) return purchaseDateIso;
+      const [y, m, d] = purchaseDateIso.split('-').map(Number);
+      const closing = Number(card.closingDay) || 5;
+      const due = Number(card.dueDay) || 12;
+
+      let monthShift = 0;
+      if (due > closing) {
+        monthShift = d >= closing ? 1 : 0;
+      } else {
+        monthShift = d >= closing ? 2 : 1;
+      }
+
+      const target = new Date(y, (m - 1) + monthShift + parcelOffset, 1);
+      const ty = target.getFullYear();
+      const tm = target.getMonth() + 1;
+      const maxD = new Date(ty, tm, 0).getDate();
+      const finalDay = Math.min(due, maxD);
+      return `${ty}-${String(tm).padStart(2, '0')}-${String(finalDay).padStart(2, '0')}`;
+    }
+
     function getDefaultState() {
       return {
         currentBalance: 0,
         dailyBudgetMonthly: 0,
         privacyMode: false,
         cards: [
-          { id: 'c1', name: 'Cartão Principal', closingDay: 5, dueDay: 12, limit: 0 }
+          { id: 'c1', name: 'Cartão Principal', closingDay: 5, dueDay: 12, limit: 0, colorId: 'blue' }
         ],
         savings: [],
         transactions: []
@@ -256,6 +300,7 @@
     let filterType = 'all'; // all | income | expense | daily | saving_transfer
     let filterStatus = 'all'; // all | paid | planned
     let searchQuery = '';
+    let selectedCardFilter = 'all';
     let horizonChartInstance = null;
 
     function loadState() {
@@ -889,16 +934,23 @@
           </div>
 
           <!-- Form rápido inline -->
-          <form id="quickDailyForm" class="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-            <input type="text" id="qdTitle" placeholder="O que foi gasto hoje? (ex: Almoço, Uber)" required class="sm:col-span-5 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
-            <input type="number" step="0.01" min="0.01" id="qdAmount" placeholder="Valor (R$)" required class="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
-            <select id="qdSource" class="sm:col-span-3 px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-blue-500">
-              <option value="account">Conta / Pix / Débito</option>
-              <option value="card">Cartão de Crédito</option>
-            </select>
-            <button type="submit" class="sm:col-span-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition">
-              Registrar
-            </button>
+          <form id="quickDailyForm" class="pt-2 border-t border-slate-100 space-y-2">
+            <div class="grid grid-cols-1 sm:grid-cols-12 gap-2.5">
+              <input type="text" id="qdTitle" placeholder="O que foi gasto hoje? (ex: Almoço, Uber)" required class="sm:col-span-5 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+              <input type="number" step="0.01" min="0.01" id="qdAmount" placeholder="Valor (R$)" required class="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+              <select id="qdSource" class="sm:col-span-3 px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-blue-500">
+                <option value="account">Conta / Pix / Débito</option>
+                <option value="card">Cartão de Crédito</option>
+              </select>
+              <button type="submit" class="sm:col-span-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition">
+                Registrar
+              </button>
+            </div>
+            <div id="qdCardWrap" class="hidden">
+              <select id="qdCardId" class="w-full sm:w-64 px-3 py-2 rounded-xl border border-slate-200 text-xs bg-white focus:outline-none focus:border-blue-500">
+                ${state.cards.map(c => `<option value="${c.id}">${c.name} (Fecha ${c.closingDay} • Vence ${c.dueDay})</option>`).join('')}
+              </select>
+            </div>
           </form>
         </section>
 
@@ -913,8 +965,11 @@
                     <div class="text-sm font-medium text-slate-800">${t.title}</div>
                     <div class="text-xs text-slate-500">${fmtDateBR(t.date)} • Criado em ${fmtDateBR(t.createdAt || t.date)}</div>
                   </div>
-                  <div class="flex items-center gap-3">
-                    <span class="text-sm font-semibold text-slate-900 tabular-nums">-${fmtBRL(t.amount)}</span>
+                  <div class="flex items-center gap-1.5 sm:gap-2">
+                    <span class="text-sm font-semibold text-slate-900 tabular-nums mr-1">-${fmtBRL(t.amount)}</span>
+                    <button data-edit-tx="${t.id}" class="p-1.5 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-slate-100" title="Editar">
+                      <i data-lucide="pencil" class="w-4 h-4"></i>
+                    </button>
                     <button data-del-tx="${t.id}" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100" title="Excluir">
                       <i data-lucide="trash-2" class="w-4 h-4"></i>
                     </button>
@@ -926,6 +981,10 @@
       `;
 
       document.getElementById('btnEditDailyBudget').addEventListener('click', openEditDailyBudgetModal);
+      document.getElementById('qdSource').addEventListener('change', (e) => {
+        document.getElementById('qdCardWrap').classList.toggle('hidden', e.target.value !== 'card');
+      });
+
       document.getElementById('quickDailyForm').addEventListener('submit', (e) => {
         e.preventDefault();
         const title = document.getElementById('qdTitle').value.trim();
@@ -933,27 +992,38 @@
         const source = document.getElementById('qdSource').value;
         if (!title || isNaN(amount) || amount <= 0) return;
 
-        const date = selectedYearMonth === TODAY_STR.slice(0, 7) ? TODAY_STR : `${selectedYearMonth}-01`;
+        const purchaseDate = selectedYearMonth === TODAY_STR.slice(0, 7) ? TODAY_STR : `${selectedYearMonth}-01`;
+        const cardId = source === 'card' ? document.getElementById('qdCardId').value : undefined;
+        const card = cardId ? getCardById(cardId) : null;
+        const finalDate = source === 'card' ? computeCardInvoiceDate(purchaseDate, card, 0) : purchaseDate;
+
         state.transactions.push({
           id: 'tx_' + Date.now(),
           kind: 'daily',
           title,
           amount,
-          date,
+          date: finalDate,
+          purchaseDate: source === 'card' ? purchaseDate : undefined,
           status: source === 'account' ? 'paid' : 'planned',
           tag: 'Diário',
           tagColor: 'blue',
           source,
-          cardId: source === 'card' ? 'c1' : undefined,
+          cardId,
           recurrence: 'none',
           createdAt: TODAY_STR
         });
         if (source === 'account') state.currentBalance -= amount;
         saveState();
-        showToast('Gasto registrado no Diário!');
+        showToast(source === 'card' ? `Lançado na fatura de ${getMonthName(finalDate.slice(0, 7))}!` : 'Gasto registrado no Diário!');
         render();
       });
 
+      container.querySelectorAll('[data-edit-tx]').forEach(btn => {
+        btn.addEventListener('click', () => openEditTransactionModal(btn.dataset.editTx));
+      });
+      container.querySelectorAll('[data-edit-tx]').forEach(btn => {
+        btn.addEventListener('click', () => openEditTransactionModal(btn.dataset.editTx));
+      });
       container.querySelectorAll('[data-del-tx]').forEach(btn => {
         btn.addEventListener('click', () => deleteTransaction(btn.dataset.delTx));
       });
@@ -1034,6 +1104,9 @@
                         ${isInc ? '+' : '-'}${fmtBRL(t.amount)}
                       </span>
                       ${!t.isVirtual ? `
+                        <button data-edit-tx="${t.id}" class="p-1.5 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-slate-100" title="Editar">
+                          <i data-lucide="pencil" class="w-4 h-4"></i>
+                        </button>
                         <button data-del-tx="${t.id}" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100" title="Excluir">
                           <i data-lucide="trash-2" class="w-4 h-4"></i>
                         </button>
@@ -1064,66 +1137,143 @@
     // =========================================================
     function renderCartoes(container) {
       const m = computeMonthMetrics(selectedYearMonth);
-      const cardTxs = m.txs.filter(t => t.source === 'card');
+      const allCardTxs = m.txs.filter(t => t.source === 'card');
+      const totalFaturasMes = allCardTxs.reduce((s, t) => s + t.amount, 0);
+      const totalLimiteGeral = state.cards.reduce((s, c) => s + (Number(c.limit) || 0), 0);
       const subscriptions = m.txs.filter(t => t.recurrence === 'monthly' && t.kind === 'expense');
 
+      if (selectedCardFilter !== 'all' && !state.cards.some(c => c.id === selectedCardFilter)) {
+        selectedCardFilter = 'all';
+      }
+
+      const visibleCardTxs = selectedCardFilter === 'all'
+        ? allCardTxs
+        : allCardTxs.filter(t => (t.cardId || (state.cards[0] && state.cards[0].id)) === selectedCardFilter);
+
       container.innerHTML = `
-        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-in">
-          <!-- Cartões -->
-          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
-            <div class="flex items-center justify-between">
-              <div>
-                <h2 class="text-base font-bold text-slate-900">Cartões de Crédito</h2>
-                <p class="text-xs text-slate-500">Fatura prevista em ${getMonthName(selectedYearMonth)}</p>
-              </div>
-              <button id="btnAddCardTx" class="py-1.5 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium flex items-center gap-1">
+        <!-- Resumo Consolidado + Abas por Cartão -->
+        <section class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4 animate-in">
+          <div class="flex flex-wrap items-center justify-between gap-3">
+            <div>
+              <h2 class="text-base font-bold text-slate-900">Cartões & Faturas (${getMonthName(selectedYearMonth)})</h2>
+              <p class="text-xs text-slate-500">Total consolidado de todos os cartões e visão individual por cartão</p>
+            </div>
+            <div class="flex items-center gap-2">
+              <button id="btnAddCard" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium flex items-center gap-1.5 transition">
+                <i data-lucide="credit-card" class="w-3.5 h-3.5 text-blue-600"></i> + Adicionar Cartão
+              </button>
+              <button id="btnAddCardTx" class="py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium flex items-center gap-1.5 transition">
                 <i data-lucide="plus" class="w-3.5 h-3.5"></i> Compra no Cartão
               </button>
             </div>
+          </div>
 
-            ${state.cards.map(c => {
-              const fTxs = cardTxs.filter(t => (t.cardId || 'c1') === c.id);
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div class="p-4 rounded-xl bg-blue-50 border border-blue-100">
+              <div class="text-xs font-medium text-blue-700">Total de Todas as Faturas no Mês</div>
+              <div class="text-2xl font-bold text-blue-900 mt-0.5 tabular-nums">${fmtBRL(totalFaturasMes)}</div>
+            </div>
+            <div class="p-4 rounded-xl bg-slate-50 border border-slate-200">
+              <div class="text-xs font-medium text-slate-500">Limite Total Somado (${state.cards.length} cartão${state.cards.length === 1 ? '' : 'ões'})</div>
+              <div class="text-2xl font-bold text-slate-900 mt-0.5 tabular-nums">${fmtBRL(totalLimiteGeral)}</div>
+            </div>
+          </div>
+
+          <!-- Abas por Cartão -->
+          <div class="flex items-center gap-2 overflow-x-auto pb-1 scrollbar-thin">
+            <button data-card-tab="all" class="card-tab-btn px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap transition ${selectedCardFilter === 'all' ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+              Todos (${fmtBRL(totalFaturasMes)})
+            </button>
+            ${state.cards.map((c, idx) => {
+              const theme = getCardTheme(c, idx);
+              const fVal = allCardTxs.filter(t => (t.cardId || 'c1') === c.id).reduce((s, t) => s + t.amount, 0);
+              const isAct = selectedCardFilter === c.id;
+              return `
+                <button data-card-tab="${c.id}" class="card-tab-btn px-3 py-1.5 rounded-xl text-xs font-medium whitespace-nowrap flex items-center gap-1.5 transition ${isAct ? 'bg-blue-600 text-white' : 'bg-slate-100 text-slate-700 hover:bg-slate-200'}">
+                  <span class="w-2 h-2 rounded-full ${isAct ? 'bg-white' : theme.accent}"></span>
+                  ${c.name} (${fmtBRL(fVal)})
+                </button>
+              `;
+            }).join('')}
+          </div>
+
+          <!-- Cards Visuais -->
+          <div class="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-3">
+            ${state.cards.filter(c => selectedCardFilter === 'all' || c.id === selectedCardFilter).map((c, idx) => {
+              const realIdx = state.cards.findIndex(x => x.id === c.id);
+              const theme = getCardTheme(c, realIdx);
+              const fTxs = allCardTxs.filter(t => (t.cardId || 'c1') === c.id);
               const totalFatura = fTxs.reduce((s, t) => s + t.amount, 0);
               const usedPct = c.limit > 0 ? Math.min(100, Math.round((totalFatura / c.limit) * 100)) : 0;
               return `
-                <div class="p-4 rounded-2xl bg-gradient-to-br from-slate-800 to-blue-900 text-white space-y-3">
-                  <div class="flex items-center justify-between">
-                    <span class="font-semibold text-sm">${c.name}</span>
-                    <span class="text-xs text-blue-200">Fecha dia ${c.closingDay} • Vence dia ${c.dueDay}</span>
+                <div class="p-4 rounded-2xl bg-gradient-to-br ${theme.grad} text-white space-y-3 relative">
+                  <div class="flex items-start justify-between gap-2">
+                    <div>
+                      <span class="font-semibold text-sm block">${c.name}</span>
+                      <span class="text-[11px] text-white/75">Fecha dia ${c.closingDay} • Vence dia ${c.dueDay}</span>
+                    </div>
+                    <div class="flex items-center gap-1">
+                      <button data-edit-card="${c.id}" class="p-1 rounded-lg hover:bg-white/15 text-white/80 hover:text-white" title="Editar Cartão">
+                        <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+                      </button>
+                      ${state.cards.length > 1 ? `
+                        <button data-del-card="${c.id}" class="p-1 rounded-lg hover:bg-white/15 text-white/80 hover:text-white" title="Remover Cartão">
+                          <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+                        </button>
+                      ` : ''}
+                    </div>
                   </div>
                   <div>
-                    <div class="text-xs text-blue-200">Fatura do Mês</div>
-                    <div class="text-2xl font-bold tabular-nums">${fmtBRL(totalFatura)}</div>
+                    <div class="text-[11px] text-white/75">Fatura do Mês</div>
+                    <div class="text-xl font-bold tabular-nums">${fmtBRL(totalFatura)}</div>
                   </div>
                   <div>
-                    <div class="flex justify-between text-[11px] text-blue-200 mb-1">
-                      <span>Limite utilizado neste mês</span>
+                    <div class="flex justify-between text-[11px] text-white/80 mb-1">
+                      <span>Limite utilizado</span>
                       <span>${usedPct}% de ${fmtBRL(c.limit)}</span>
                     </div>
                     <div class="w-full h-1.5 bg-white/20 rounded-full overflow-hidden">
-                      <div class="h-full bg-blue-400 rounded-full" style="width: ${usedPct}%"></div>
+                      <div class="h-full ${theme.accent} rounded-full" style="width: ${usedPct}%"></div>
                     </div>
                   </div>
                 </div>
               `;
             }).join('')}
+          </div>
+        </section>
 
-            <div class="space-y-2 pt-1">
-              <h3 class="text-xs font-semibold text-slate-500 uppercase tracking-wider">Itens da Fatura</h3>
-              ${cardTxs.length === 0
-                ? `<p class="text-xs text-slate-500 py-4 text-center bg-slate-50 rounded-xl">Nenhuma compra no cartão para este mês.</p>`
-                : cardTxs.map(t => `
-                  <div class="flex items-center justify-between p-2.5 rounded-xl border border-slate-100">
-                    <div>
-                      <div class="text-xs sm:text-sm font-medium text-slate-800">
-                        ${t.title}
-                        ${t.installmentTotal ? `<span class="ml-1 text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">${t.installmentCurrent}/${t.installmentTotal}</span>` : ''}
+        <section class="grid grid-cols-1 lg:grid-cols-2 gap-4 animate-in">
+          <!-- Itens da Fatura -->
+          <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-3">
+            <h3 class="text-sm font-bold text-slate-900">
+              Itens da Fatura ${selectedCardFilter === 'all' ? '(Todos os Cartões)' : `— ${(getCardById(selectedCardFilter) || {}).name || ''}`}
+            </h3>
+            <div class="space-y-2">
+              ${visibleCardTxs.length === 0
+                ? `<p class="text-xs text-slate-500 py-6 text-center bg-slate-50 rounded-xl">Nenhuma compra nesta fatura.</p>`
+                : visibleCardTxs.map(t => {
+                  const cardObj = getCardById(t.cardId);
+                  const cardIdx = state.cards.findIndex(x => x.id === (cardObj && cardObj.id));
+                  const theme = getCardTheme(cardObj, Math.max(0, cardIdx));
+                  return `
+                    <div class="flex items-center justify-between p-2.5 rounded-xl border border-slate-100">
+                      <div class="min-w-0">
+                        <div class="text-xs sm:text-sm font-medium text-slate-800 flex items-center gap-1.5 flex-wrap">
+                          <span>${t.title}</span>
+                          ${t.installmentTotal ? `<span class="text-[10px] px-1.5 py-0.5 rounded bg-blue-50 text-blue-700 font-semibold">${t.installmentCurrent}/${t.installmentTotal}</span>` : ''}
+                          ${cardObj ? `<span class="text-[10px] px-1.5 py-0.5 rounded-full ${theme.badgeBg} ${theme.badgeText} font-medium">${cardObj.name}</span>` : ''}
+                        </div>
+                        <div class="text-[11px] text-slate-500">
+                          Venc.: ${fmtDateBR(t.date)}${t.purchaseDate ? ` • Compra: ${fmtDateBR(t.purchaseDate)}` : ''} • ${t.status === 'paid' ? 'Paga' : 'Prevista'}
+                        </div>
                       </div>
-                      <div class="text-[11px] text-slate-500">${fmtDateBR(t.date)} • ${t.status === 'paid' ? 'Paga' : 'Prevista'}</div>
+                      <div class="flex items-center gap-1.5 shrink-0">
+                        <span class="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">${fmtBRL(t.amount)}</span>
+                        ${!t.isVirtual ? `<button data-edit-tx="${t.id}" class="p-1 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-slate-100" title="Editar"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>` : ''}
+                      </div>
                     </div>
-                    <span class="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">${fmtBRL(t.amount)}</span>
-                  </div>
-                `).join('')}
+                  `;
+                }).join('')}
             </div>
           </div>
 
@@ -1131,8 +1281,8 @@
           <div class="bg-white rounded-2xl border border-slate-200 p-5 shadow-xs space-y-4">
             <div class="flex items-center justify-between">
               <div>
-                <h2 class="text-base font-bold text-slate-900">Assinaturas & Fixos</h2>
-                <p class="text-xs text-slate-500">Compromissos mensais recorrentes que entram na previsão</p>
+                <h2 class="text-sm font-bold text-slate-900">Assinaturas & Fixos</h2>
+                <p class="text-xs text-slate-500">Compromissos mensais recorrentes na previsão</p>
               </div>
               <span class="text-xs font-bold text-blue-700 bg-blue-50 px-2.5 py-1 rounded-lg tabular-nums">
                 ${fmtBRL(subscriptions.reduce((s, t) => s + t.amount, 0))}/mês
@@ -1150,7 +1300,7 @@
                       </div>
                       <div>
                         <div class="text-xs sm:text-sm font-medium text-slate-900">${t.title}</div>
-                        <div class="text-[11px] text-slate-500">Todo dia ${t.date.split('-')[2]} • ${t.source === 'card' ? 'Cartão' : 'Conta'}</div>
+                        <div class="text-[11px] text-slate-500">Todo dia ${t.date.split('-')[2]} • ${t.source === 'card' ? ((getCardById(t.cardId) || {}).name || 'Cartão') : 'Conta'}</div>
                       </div>
                     </div>
                     <span class="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">${fmtBRL(t.amount)}</span>
@@ -1161,7 +1311,31 @@
         </section>
       `;
 
+      document.getElementById('btnAddCard').addEventListener('click', () => openCardModal());
       document.getElementById('btnAddCardTx').addEventListener('click', () => openTransactionModal('expense', 'card'));
+      container.querySelectorAll('.card-tab-btn').forEach(btn => {
+        btn.addEventListener('click', () => {
+          selectedCardFilter = btn.dataset.cardTab;
+          render();
+        });
+      });
+      container.querySelectorAll('[data-edit-card]').forEach(btn => {
+        btn.addEventListener('click', () => openCardModal(btn.dataset.editCard));
+      });
+      container.querySelectorAll('[data-del-card]').forEach(btn => {
+        btn.addEventListener('click', () => {
+          const cid = btn.dataset.delCard;
+          if (state.cards.length <= 1) return;
+          state.cards = state.cards.filter(c => c.id !== cid);
+          if (selectedCardFilter === cid) selectedCardFilter = 'all';
+          saveState();
+          showToast('Cartão removido.');
+          render();
+        });
+      });
+      container.querySelectorAll('[data-edit-tx]').forEach(btn => {
+        btn.addEventListener('click', () => openEditTransactionModal(btn.dataset.editTx));
+      });
     }
 
     // =========================================================
@@ -1240,6 +1414,195 @@
       render();
     }
 
+    function openEditTransactionModal(id) {
+      const tx = state.transactions.find(t => t.id === id);
+      if (!tx) return;
+
+      if (tx.kind === 'daily') {
+        openModal('Editar Registro no Diário', `
+          <form id="formEditDaily" class="space-y-3.5">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Descrição</label>
+              <input type="text" id="edTitle" value="${tx.title.replace(/"/g, '&quot;')}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Valor (R$)</label>
+                <input type="number" step="0.01" min="0.01" id="edAmount" value="${tx.amount}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Data</label>
+                <input type="date" id="edDate" value="${tx.date}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+              </div>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Meio de Pagamento</label>
+              <select id="edSource" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="account" ${tx.source === 'account' ? 'selected' : ''}>Conta / Pix / Débito</option>
+                <option value="card" ${tx.source === 'card' ? 'selected' : ''}>Cartão de Crédito</option>
+              </select>
+            </div>
+            <div class="grid grid-cols-2 gap-3">
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Tag (opcional)</label>
+                <input type="text" id="edTag" value="${(tx.tag || '').replace(/"/g, '&quot;')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+              </div>
+              <div>
+                <label class="block text-xs font-medium text-slate-600 mb-1">Cor da Tag</label>
+                <select id="edTagColor" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                  ${TAG_COLORS.map(c => `<option value="${c.id}" ${tx.tagColor === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}
+                </select>
+              </div>
+            </div>
+            <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium mt-2">Salvar Alterações</button>
+          </form>
+        `);
+
+        document.getElementById('formEditDaily').addEventListener('submit', (e) => {
+          e.preventDefault();
+          const newTitle = document.getElementById('edTitle').value.trim();
+          const newAmount = parseFloat(document.getElementById('edAmount').value);
+          const newDate = document.getElementById('edDate').value;
+          const newSource = document.getElementById('edSource').value;
+          const newTag = document.getElementById('edTag').value.trim() || 'Diário';
+          const newTagColor = document.getElementById('edTagColor').value;
+          if (!newTitle || isNaN(newAmount) || newAmount <= 0) return;
+
+          if (tx.status === 'paid' && tx.source === 'account') {
+            state.currentBalance += tx.amount;
+          }
+
+          tx.title = newTitle;
+          tx.amount = newAmount;
+          tx.date = newDate;
+          tx.source = newSource;
+          tx.cardId = newSource === 'card' ? 'c1' : undefined;
+          tx.status = newSource === 'account' ? 'paid' : 'planned';
+          tx.tag = newTag;
+          tx.tagColor = newTagColor;
+
+          if (tx.status === 'paid' && tx.source === 'account') {
+            state.currentBalance -= tx.amount;
+          }
+
+          saveState();
+          closeModal();
+          showToast('Registro atualizado!');
+          render();
+        });
+        return;
+      }
+
+      const canSwitchKind = tx.kind === 'income' || tx.kind === 'expense';
+      openModal('Editar Lançamento', `
+        <form id="formEditTx" class="space-y-3.5">
+          ${canSwitchKind ? `
+            <div class="grid grid-cols-2 gap-2">
+              <label class="cursor-pointer">
+                <input type="radio" name="etxKind" value="expense" class="peer sr-only" ${tx.kind === 'expense' ? 'checked' : ''} />
+                <div class="text-center py-2 rounded-xl border border-slate-200 text-xs font-medium peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">Saída</div>
+              </label>
+              <label class="cursor-pointer">
+                <input type="radio" name="etxKind" value="income" class="peer sr-only" ${tx.kind === 'income' ? 'checked' : ''} />
+                <div class="text-center py-2 rounded-xl border border-slate-200 text-xs font-medium peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">Entrada</div>
+              </label>
+            </div>
+          ` : ''}
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Descrição</label>
+            <input type="text" id="etxTitle" value="${tx.title.replace(/"/g, '&quot;')}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Valor (R$)</label>
+              <input type="number" step="0.01" min="0.01" id="etxAmount" value="${tx.amount}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Data</label>
+              <input type="date" id="etxDate" value="${tx.date}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Meio</label>
+              <select id="etxSource" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="account" ${tx.source === 'account' ? 'selected' : ''}>Conta / Pix / Débito</option>
+                <option value="card" ${tx.source === 'card' ? 'selected' : ''}>Cartão de Crédito</option>
+              </select>
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Status</label>
+              <select id="etxStatus" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="planned" ${tx.status === 'planned' ? 'selected' : ''}>Previsto (Futuro)</option>
+                <option value="paid" ${tx.status === 'paid' ? 'selected' : ''}>Já Pago / Recebido</option>
+              </select>
+            </div>
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Repetição</label>
+            <select id="etxRecurrence" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+              <option value="none" ${tx.recurrence !== 'monthly' ? 'selected' : ''}>Única</option>
+              <option value="monthly" ${tx.recurrence === 'monthly' ? 'selected' : ''}>Mensal (Fixa / Assinatura)</option>
+            </select>
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Tag livre (opcional)</label>
+              <input type="text" id="etxTag" value="${(tx.tag || '').replace(/"/g, '&quot;')}" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Cor da Tag</label>
+              <select id="etxTagColor" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                ${TAG_COLORS.map(c => `<option value="${c.id}" ${tx.tagColor === c.id ? 'selected' : ''}>${c.label}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium mt-2">Salvar Alterações</button>
+        </form>
+      `);
+
+      document.getElementById('formEditTx').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const newKind = canSwitchKind ? document.querySelector('input[name="etxKind"]:checked').value : tx.kind;
+        const newTitle = document.getElementById('etxTitle').value.trim();
+        const newAmount = parseFloat(document.getElementById('etxAmount').value);
+        const newDate = document.getElementById('etxDate').value;
+        const newSource = document.getElementById('etxSource').value;
+        const newStatus = document.getElementById('etxStatus').value;
+        const newRecurrence = document.getElementById('etxRecurrence').value;
+        const newTag = document.getElementById('etxTag').value.trim();
+        const newTagColor = document.getElementById('etxTagColor').value;
+
+        if (!newTitle || isNaN(newAmount) || newAmount <= 0) return;
+
+        if (tx.status === 'paid' && tx.source === 'account') {
+          if (tx.kind === 'income') state.currentBalance -= tx.amount;
+          else state.currentBalance += tx.amount;
+        }
+
+        tx.kind = newKind;
+        tx.title = newTitle;
+        tx.amount = newAmount;
+        tx.date = newDate;
+        tx.source = newSource;
+        tx.cardId = newSource === 'card' ? 'c1' : undefined;
+        tx.status = newStatus;
+        tx.recurrence = newRecurrence;
+        tx.tag = newTag;
+        tx.tagColor = newTagColor;
+
+        if (tx.status === 'paid' && tx.source === 'account') {
+          if (tx.kind === 'income') state.currentBalance += tx.amount;
+          else state.currentBalance -= tx.amount;
+        }
+
+        saveState();
+        closeModal();
+        showToast('Lançamento atualizado!');
+        render();
+      });
+    }
+
     function deleteTransaction(id) {
       const idx = state.transactions.findIndex(t => t.id === id);
       if (idx === -1) return;
@@ -1306,6 +1669,65 @@
       });
     }
 
+    function openCardModal(editCardId = null) {
+      const existing = editCardId ? state.cards.find(c => c.id === editCardId) : null;
+      const autoColor = existing ? existing.colorId : CARD_THEMES[state.cards.length % CARD_THEMES.length].id;
+
+      openModal(existing ? 'Editar Cartão' : 'Adicionar Cartão', `
+        <form id="formCard" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Nome do Cartão</label>
+            <input type="text" id="cardName" value="${existing ? existing.name.replace(/"/g, '&quot;') : ''}" placeholder="Ex: Nubank, Inter, Itaú..." required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Limite do Cartão (R$)</label>
+            <input type="number" step="10" min="0" id="cardLimit" value="${existing ? existing.limit : ''}" placeholder="Ex: 3500" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Dia do Fechamento</label>
+              <input type="number" min="1" max="31" id="cardClosing" value="${existing ? existing.closingDay : 6}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Dia do Vencimento</label>
+              <input type="number" min="1" max="31" id="cardDue" value="${existing ? existing.dueDay : 13}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+          </div>
+          <p class="text-[11px] text-slate-500">Compras feitas a partir do dia de fechamento vão automaticamente para a fatura do mês seguinte, no dia de vencimento.</p>
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium mt-2">${existing ? 'Salvar Alterações' : 'Adicionar Cartão'}</button>
+        </form>
+      `);
+
+      document.getElementById('formCard').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const name = document.getElementById('cardName').value.trim();
+        const limit = parseFloat(document.getElementById('cardLimit').value) || 0;
+        const closingDay = Math.min(31, Math.max(1, parseInt(document.getElementById('cardClosing').value, 10) || 5));
+        const dueDay = Math.min(31, Math.max(1, parseInt(document.getElementById('cardDue').value, 10) || 12));
+        if (!name) return;
+
+        if (existing) {
+          existing.name = name;
+          existing.limit = limit;
+          existing.closingDay = closingDay;
+          existing.dueDay = dueDay;
+        } else {
+          state.cards.push({
+            id: 'c_' + Date.now(),
+            name,
+            limit,
+            closingDay,
+            dueDay,
+            colorId: autoColor
+          });
+        }
+        saveState();
+        closeModal();
+        showToast(existing ? 'Cartão atualizado!' : 'Cartão adicionado!');
+        render();
+      });
+    }
+
     function openDailyModal() {
       const defaultDate = selectedYearMonth === TODAY_STR.slice(0, 7) ? TODAY_STR : `${selectedYearMonth}-10`;
       openModal('Novo Registro no Diário', `
@@ -1326,12 +1748,20 @@
             </div>
           </div>
 
-          <div>
-            <label class="block text-xs font-medium text-slate-600 mb-1">Meio de Pagamento</label>
-            <select id="dSource" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
-              <option value="account">Conta / Pix / Débito</option>
-              <option value="card">Cartão de Crédito</option>
-            </select>
+          <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Meio de Pagamento</label>
+              <select id="dSource" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                <option value="account">Conta / Pix / Débito</option>
+                <option value="card">Cartão de Crédito</option>
+              </select>
+            </div>
+            <div id="dCardWrap" class="hidden">
+              <label class="block text-xs font-medium text-slate-600 mb-1">Qual Cartão?</label>
+              <select id="dCardId" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                ${state.cards.map(c => `<option value="${c.id}">${c.name}</option>`).join('')}
+              </select>
+            </div>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -1351,28 +1781,37 @@
         </form>
       `);
 
+      document.getElementById('dSource').addEventListener('change', (e) => {
+        document.getElementById('dCardWrap').classList.toggle('hidden', e.target.value !== 'card');
+      });
+
       document.getElementById('formNewDaily').addEventListener('submit', (e) => {
         e.preventDefault();
         const title = document.getElementById('dTitle').value.trim();
         const amount = parseFloat(document.getElementById('dAmount').value);
-        const date = document.getElementById('dDate').value;
+        const purchaseDate = document.getElementById('dDate').value;
         const source = document.getElementById('dSource').value;
         const tag = document.getElementById('dTag').value.trim() || 'Diário';
         const tagColor = document.getElementById('dTagColor').value;
 
         if (!title || isNaN(amount) || amount <= 0) return;
 
+        const cardId = source === 'card' ? document.getElementById('dCardId').value : undefined;
+        const card = cardId ? getCardById(cardId) : null;
+        const finalDate = source === 'card' ? computeCardInvoiceDate(purchaseDate, card, 0) : purchaseDate;
+
         state.transactions.push({
           id: 'tx_' + Date.now(),
           kind: 'daily',
           title,
           amount,
-          date,
+          date: finalDate,
+          purchaseDate: source === 'card' ? purchaseDate : undefined,
           status: source === 'account' ? 'paid' : 'planned',
           tag,
           tagColor,
           source,
-          cardId: source === 'card' ? 'c1' : undefined,
+          cardId,
           recurrence: 'none',
           createdAt: TODAY_STR
         });
@@ -1383,7 +1822,7 @@
 
         saveState();
         closeModal();
-        showToast('Gasto registrado no Diário!');
+        showToast(source === 'card' ? `Lançado na fatura de ${getMonthName(finalDate.slice(0, 7))}!` : 'Gasto registrado no Diário!');
         render();
       });
     }
@@ -1436,6 +1875,12 @@
               </select>
             </div>
           </div>
+          <div id="txCardWrap" class="${defaultSource === 'card' ? '' : 'hidden'}">
+            <label class="block text-xs font-medium text-slate-600 mb-1">Qual Cartão?</label>
+            <select id="txCardId" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+              ${state.cards.map(c => `<option value="${c.id}" ${selectedCardFilter === c.id ? 'selected' : ''}>${c.name} (Fecha dia ${c.closingDay} • Vence dia ${c.dueDay})</option>`).join('')}
+            </select>
+          </div>
 
           <div class="grid grid-cols-2 gap-3">
             <div>
@@ -1468,6 +1913,10 @@
         </form>
       `);
 
+      document.getElementById('txSource').addEventListener('change', (e) => {
+        document.getElementById('txCardWrap').classList.toggle('hidden', e.target.value !== 'card');
+      });
+
       document.getElementById('formNewTx').addEventListener('submit', (e) => {
         e.preventDefault();
         const kind = document.querySelector('input[name="txKind"]:checked').value;
@@ -1483,24 +1932,33 @@
 
         if (!title || isNaN(totalAmount) || totalAmount <= 0) return;
 
+        const cardId = source === 'card' ? document.getElementById('txCardId').value : undefined;
+        const card = cardId ? getCardById(cardId) : null;
+
         if (installments > 1) {
           const perParcel = Number((totalAmount / installments).toFixed(2));
           const groupId = 'grp_' + Date.now();
           const [y, m, d] = date.split('-').map(Number);
           for (let i = 0; i < installments; i++) {
-            const dt = new Date(y, m - 1 + i, d);
-            const iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            let iso;
+            if (source === 'card' && card) {
+              iso = computeCardInvoiceDate(date, card, i);
+            } else {
+              const dt = new Date(y, m - 1 + i, d);
+              iso = `${dt.getFullYear()}-${String(dt.getMonth() + 1).padStart(2, '0')}-${String(dt.getDate()).padStart(2, '0')}`;
+            }
             state.transactions.push({
               id: `tx_${Date.now()}_${i}`,
               kind,
               title,
               amount: perParcel,
               date: iso,
+              purchaseDate: source === 'card' ? date : undefined,
               status: i === 0 ? status : 'planned',
               tag: tag || 'Parcelado',
               tagColor,
               source,
-              cardId: source === 'card' ? 'c1' : undefined,
+              cardId,
               installmentCurrent: i + 1,
               installmentTotal: installments,
               installmentGroupId: groupId,
@@ -1512,17 +1970,19 @@
             state.currentBalance += kind === 'income' ? perParcel : -perParcel;
           }
         } else {
+          const finalDate = (source === 'card' && card) ? computeCardInvoiceDate(date, card, 0) : date;
           state.transactions.push({
             id: `tx_${Date.now()}`,
             kind,
             title,
             amount: totalAmount,
-            date,
+            date: finalDate,
+            purchaseDate: source === 'card' ? date : undefined,
             status,
             tag,
             tagColor,
             source,
-            cardId: source === 'card' ? 'c1' : undefined,
+            cardId,
             recurrence,
             createdAt: TODAY_STR
           });
@@ -1533,7 +1993,7 @@
 
         saveState();
         closeModal();
-        showToast('Lançamento adicionado!');
+        showToast(source === 'card' ? 'Compra lançada na fatura correspondente!' : 'Lançamento adicionado!');
         render();
       });
     }
