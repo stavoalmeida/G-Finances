@@ -786,9 +786,7 @@
         btn.addEventListener('click', () => openKpiBreakdownModal(btn.dataset.kpi, m));
       });
 
-      container.querySelectorAll('[data-toggle-paid]').forEach(btn => {
-        btn.addEventListener('click', () => toggleTransactionStatus(btn.dataset.togglePaid));
-      });
+
 
       renderHorizonChart(horizon);
     }
@@ -812,8 +810,16 @@
                 <div class="text-[11px] text-slate-500">${fmtDateBR(t.date)} • ${t.source === 'card' ? 'Cartão' : 'Conta'}</div>
               </div>
             </div>
-            <div class="text-xs sm:text-sm font-semibold tabular-nums ${isInc ? 'text-blue-600' : 'text-slate-800'}">
-              ${isInc ? '+' : '-'}${fmtBRL(t.amount)}
+            <div class="flex items-center gap-1.5 shrink-0">
+              <span class="text-xs sm:text-sm font-semibold tabular-nums mr-1 ${isInc ? 'text-blue-600' : 'text-slate-800'}">
+                ${isInc ? '+' : '-'}${fmtBRL(t.amount)}
+              </span>
+              <button data-edit-tx="${t.isVirtual ? t.baseId : t.id}" class="p-1 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-slate-100" title="Editar">
+                <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+              </button>
+              <button data-del-tx="${t.isVirtual ? t.baseId : t.id}" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100" title="Excluir">
+                <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+              </button>
             </div>
           </div>
         `;
@@ -831,7 +837,15 @@
             <div class="text-xs sm:text-sm font-medium text-slate-800">${t.title}</div>
             <div class="text-[11px] text-slate-500">${fmtDateBR(t.date)}</div>
           </div>
-          <div class="text-xs sm:text-sm font-semibold text-slate-800 tabular-nums">-${fmtBRL(t.amount)}</div>
+          <div class="flex items-center gap-1.5 shrink-0">
+            <span class="text-xs sm:text-sm font-semibold text-slate-800 tabular-nums mr-1">-${fmtBRL(t.amount)}</span>
+            <button data-edit-tx="${t.id}" class="p-1 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-slate-100" title="Editar">
+              <i data-lucide="pencil" class="w-3.5 h-3.5"></i>
+            </button>
+            <button data-del-tx="${t.id}" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100" title="Excluir">
+              <i data-lucide="trash-2" class="w-3.5 h-3.5"></i>
+            </button>
+          </div>
         </div>
       `).join('');
     }
@@ -1018,15 +1032,7 @@
         render();
       });
 
-      container.querySelectorAll('[data-edit-tx]').forEach(btn => {
-        btn.addEventListener('click', () => openEditTransactionModal(btn.dataset.editTx));
-      });
-      container.querySelectorAll('[data-edit-tx]').forEach(btn => {
-        btn.addEventListener('click', () => openEditTransactionModal(btn.dataset.editTx));
-      });
-      container.querySelectorAll('[data-del-tx]').forEach(btn => {
-        btn.addEventListener('click', () => deleteTransaction(btn.dataset.delTx));
-      });
+
     }
 
     // =========================================================
@@ -1036,7 +1042,8 @@
       const m = computeMonthMetrics(selectedYearMonth);
       let list = m.txs;
 
-      if (filterType !== 'all') list = list.filter(t => t.kind === filterType);
+      if (filterType === 'subscriptions') list = list.filter(t => t.recurrence === 'monthly' && t.kind === 'expense');
+      else if (filterType !== 'all') list = list.filter(t => t.kind === filterType);
       if (filterStatus !== 'all') list = list.filter(t => t.status === filterStatus);
       if (searchQuery.trim()) {
         const q = searchQuery.toLowerCase();
@@ -1064,6 +1071,7 @@
               <option value="all" ${filterType === 'all' ? 'selected' : ''}>Todos os tipos</option>
               <option value="income" ${filterType === 'income' ? 'selected' : ''}>Entradas</option>
               <option value="expense" ${filterType === 'expense' ? 'selected' : ''}>Saídas / Contas</option>
+              <option value="subscriptions" ${filterType === 'subscriptions' ? 'selected' : ''}>Assinaturas / Fixos</option>
               <option value="daily" ${filterType === 'daily' ? 'selected' : ''}>Diário</option>
               <option value="saving_transfer" ${filterType === 'saving_transfer' ? 'selected' : ''}>Economias</option>
             </select>
@@ -1106,11 +1114,9 @@
                       <button data-edit-tx="${t.isVirtual ? t.baseId : t.id}" class="p-1.5 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-slate-100" title="Editar">
                         <i data-lucide="pencil" class="w-4 h-4"></i>
                       </button>
-                      ${!t.isVirtual ? `
-                        <button data-del-tx="${t.id}" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100" title="Excluir">
-                          <i data-lucide="trash-2" class="w-4 h-4"></i>
-                        </button>
-                      ` : ''}
+                      <button data-del-tx="${t.isVirtual ? t.baseId : t.id}" class="p-1.5 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100" title="Excluir">
+                        <i data-lucide="trash-2" class="w-4 h-4"></i>
+                      </button>
                     </div>
                   </div>
                 `;
@@ -1124,12 +1130,7 @@
       document.getElementById('movFilterType').addEventListener('change', (e) => { filterType = e.target.value; render(); });
       document.getElementById('movFilterStatus').addEventListener('change', (e) => { filterStatus = e.target.value; render(); });
 
-      container.querySelectorAll('[data-toggle-paid]').forEach(btn => {
-        btn.addEventListener('click', () => toggleTransactionStatus(btn.dataset.togglePaid));
-      });
-      container.querySelectorAll('[data-del-tx]').forEach(btn => {
-        btn.addEventListener('click', () => deleteTransaction(btn.dataset.delTx));
-      });
+
     }
 
     // =========================================================
@@ -1270,6 +1271,7 @@
                       <div class="flex items-center gap-1.5 shrink-0">
                         <span class="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">${fmtBRL(t.amount)}</span>
                         <button data-edit-tx="${t.isVirtual ? t.baseId : t.id}" class="p-1 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-slate-100" title="Editar"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                        <button data-del-tx="${t.isVirtual ? t.baseId : t.id}" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100" title="Excluir"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                       </div>
                     </div>
                   `;
@@ -1306,6 +1308,7 @@
                     <div class="flex items-center gap-1.5 shrink-0">
                       <span class="text-xs sm:text-sm font-semibold text-slate-900 tabular-nums">${fmtBRL(t.amount)}</span>
                       <button data-edit-tx="${t.isVirtual ? t.baseId : t.id}" class="p-1 text-slate-400 hover:text-blue-600 rounded-lg hover:bg-slate-100" title="Editar"><i data-lucide="pencil" class="w-3.5 h-3.5"></i></button>
+                      <button data-del-tx="${t.isVirtual ? t.baseId : t.id}" class="p-1 text-slate-400 hover:text-rose-600 rounded-lg hover:bg-slate-100" title="Cancelar / Excluir Assinatura"><i data-lucide="trash-2" class="w-3.5 h-3.5"></i></button>
                     </div>
                   </div>
                 `).join('')}
@@ -1336,9 +1339,7 @@
           render();
         });
       });
-      container.querySelectorAll('[data-edit-tx]').forEach(btn => {
-        btn.addEventListener('click', () => openEditTransactionModal(btn.dataset.editTx));
-      });
+
     }
 
     // =========================================================
@@ -2430,6 +2431,24 @@
     document.getElementById('btnCloseModal').addEventListener('click', closeModal);
     document.getElementById('modalOverlay').addEventListener('click', (e) => {
       if (e.target === document.getElementById('modalOverlay')) closeModal();
+    });
+
+    document.getElementById('mainContent').addEventListener('click', (e) => {
+      const editBtn = e.target.closest('[data-edit-tx]');
+      if (editBtn) {
+        openEditTransactionModal(editBtn.dataset.editTx);
+        return;
+      }
+      const delBtn = e.target.closest('[data-del-tx]');
+      if (delBtn) {
+        deleteTransaction(delBtn.dataset.delTx);
+        return;
+      }
+      const toggleBtn = e.target.closest('[data-toggle-paid]');
+      if (toggleBtn) {
+        toggleTransactionStatus(toggleBtn.dataset.togglePaid);
+        return;
+      }
     });
 
     window.addEventListener('DOMContentLoaded', () => {
