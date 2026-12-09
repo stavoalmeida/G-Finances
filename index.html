@@ -219,13 +219,14 @@
     // =========================================================
     // ESTADO & MODELO DE DADOS (Metodologia Previsão Financeira)
     // =========================================================
-    const STORAGE_KEY = 'planoazul_financas_v1';
+    const STORAGE_KEY = 'gfinances_data_v2';
     const FB_CONFIG_KEY = 'gfinances_firebase_cfg_v1';
     let fbDb = null;
     let fbUnsubscribe = null;
     let fbSyncStatus = 'offline'; // offline | connecting | synced | error
     let fbIsApplyingRemote = false;
-    const TODAY_STR = '2026-12-09';
+    const _now = new Date();
+    const TODAY_STR = `${_now.getFullYear()}-${String(_now.getMonth() + 1).padStart(2, '0')}-${String(_now.getDate()).padStart(2, '0')}`;
 
     const TAG_COLORS = [
       { id: 'blue', label: 'Azul', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', dot: 'bg-blue-500' },
@@ -236,43 +237,20 @@
 
     function getDefaultState() {
       return {
-        currentBalance: 1840.00, // Saldo em conta hoje
-        dailyBudgetMonthly: 600.00, // Previsão de Diário (ex: R$ 600/mês ~ R$ 20/dia)
+        currentBalance: 0,
+        dailyBudgetMonthly: 0,
         privacyMode: false,
         cards: [
-          { id: 'c1', name: 'Cartão Principal', closingDay: 5, dueDay: 12, limit: 3500 }
+          { id: 'c1', name: 'Cartão Principal', closingDay: 5, dueDay: 12, limit: 0 }
         ],
-        savings: [
-          { id: 's1', name: 'Reserva de Emergência', balance: 4200.00, target: 10000.00 },
-          { id: 's2', name: 'Viagem & Projetos', balance: 950.00, target: 3000.00 }
-        ],
-        transactions: [
-          // Entradas
-          { id: 't1', kind: 'income', title: 'Salário / Bolsa', amount: 3400.00, date: '2026-12-05', status: 'paid', tag: 'Renda', tagColor: 'blue', source: 'account', recurrence: 'monthly', createdAt: '2026-12-01' },
-          { id: 't2', kind: 'income', title: 'Projeto Freelance', amount: 850.00, date: '2026-12-20', status: 'planned', tag: 'Extra', tagColor: 'sky', source: 'account', recurrence: 'none', createdAt: '2026-12-03' },
-          // Saídas Fixas / Conta
-          { id: 't3', kind: 'expense', title: 'Aluguel + Condomínio', amount: 1250.00, date: '2026-12-10', status: 'planned', tag: 'Moradia', tagColor: 'slate', source: 'account', recurrence: 'monthly', createdAt: '2026-12-01' },
-          { id: 't4', kind: 'expense', title: 'Internet Fibra', amount: 109.90, date: '2026-12-15', status: 'planned', tag: 'Assinatura', tagColor: 'indigo', source: 'account', recurrence: 'monthly', createdAt: '2026-12-01' },
-          { id: 't5', kind: 'expense', title: 'Energia Elétrica', amount: 165.00, date: '2026-12-18', status: 'planned', tag: 'Casa', tagColor: 'slate', source: 'account', recurrence: 'monthly', createdAt: '2026-12-02' },
-          // Diário (gastos do dia a dia já registrados em dez/2026)
-          { id: 't6', kind: 'daily', title: 'Almoço e café', amount: 42.50, date: '2026-12-08', status: 'paid', tag: 'Diário', tagColor: 'blue', source: 'account', recurrence: 'none', createdAt: '2026-12-08' },
-          { id: 't7', kind: 'daily', title: 'Transporte / App', amount: 24.00, date: '2026-12-09', status: 'paid', tag: 'Diário', tagColor: 'blue', source: 'account', recurrence: 'none', createdAt: '2026-12-09' },
-          { id: 't8', kind: 'daily', title: 'Mercado rápido', amount: 78.90, date: '2026-12-06', status: 'paid', tag: 'Diário', tagColor: 'blue', source: 'account', recurrence: 'none', createdAt: '2026-12-06' },
-          // Cartão de Crédito (parcelas e assinaturas)
-          { id: 't9', kind: 'expense', title: 'Fone Bluetooth', amount: 120.00, date: '2026-12-12', status: 'planned', tag: 'Compras', tagColor: 'sky', source: 'card', cardId: 'c1', installmentCurrent: 2, installmentTotal: 4, installmentGroupId: 'g1', recurrence: 'none', createdAt: '2026-11-10' },
-          { id: 't10', kind: 'expense', title: 'Fone Bluetooth', amount: 120.00, date: '2027-01-12', status: 'planned', tag: 'Compras', tagColor: 'sky', source: 'card', cardId: 'c1', installmentCurrent: 3, installmentTotal: 4, installmentGroupId: 'g1', recurrence: 'none', createdAt: '2026-11-10' },
-          { id: 't11', kind: 'expense', title: 'Fone Bluetooth', amount: 120.00, date: '2027-02-12', status: 'planned', tag: 'Compras', tagColor: 'sky', source: 'card', cardId: 'c1', installmentCurrent: 4, installmentTotal: 4, installmentGroupId: 'g1', recurrence: 'none', createdAt: '2026-11-10' },
-          { id: 't12', kind: 'expense', title: 'Streaming & Nuvem', amount: 54.90, date: '2026-12-12', status: 'planned', tag: 'Assinatura', tagColor: 'indigo', source: 'card', cardId: 'c1', recurrence: 'monthly', createdAt: '2026-12-01' },
-          { id: 't13', kind: 'expense', title: 'Farmácia', amount: 89.00, date: '2026-12-12', status: 'planned', tag: 'Saúde', tagColor: 'slate', source: 'card', cardId: 'c1', recurrence: 'none', createdAt: '2026-12-04' },
-          // Economia realizada no mês
-          { id: 't14', kind: 'saving_transfer', title: 'Aporte Reserva de Emergência', amount: 400.00, date: '2026-12-07', status: 'paid', tag: 'Reserva', tagColor: 'blue', source: 'account', savingId: 's1', recurrence: 'none', createdAt: '2026-12-07' }
-        ]
+        savings: [],
+        transactions: []
       };
     }
 
     let state = loadState();
     let activeTab = 'inicio';
-    let selectedYearMonth = '2026-12'; // YYYY-MM
+    let selectedYearMonth = TODAY_STR.slice(0, 7); // YYYY-MM
     let filterType = 'all'; // all | income | expense | daily | saving_transfer
     let filterStatus = 'all'; // all | paid | planned
     let searchQuery = '';
@@ -871,8 +849,8 @@
     // =========================================================
     function renderDiario(container) {
       const m = computeMonthMetrics(selectedYearMonth);
-      const budget = Number(state.dailyBudgetMonthly) || 1;
-      const pct = Math.min(100, Math.round((m.totalDailySpent / budget) * 100));
+      const budget = Number(state.dailyBudgetMonthly) || 0;
+      const pct = budget > 0 ? Math.min(100, Math.round((m.totalDailySpent / budget) * 100)) : 0;
       const remaining = budget - m.totalDailySpent;
 
       container.innerHTML = `
@@ -1102,7 +1080,7 @@
             ${state.cards.map(c => {
               const fTxs = cardTxs.filter(t => (t.cardId || 'c1') === c.id);
               const totalFatura = fTxs.reduce((s, t) => s + t.amount, 0);
-              const usedPct = Math.min(100, Math.round((totalFatura / c.limit) * 100));
+              const usedPct = c.limit > 0 ? Math.min(100, Math.round((totalFatura / c.limit) * 100)) : 0;
               return `
                 <div class="p-4 rounded-2xl bg-gradient-to-br from-slate-800 to-blue-900 text-white space-y-3">
                   <div class="flex items-center justify-between">
@@ -1699,6 +1677,20 @@
           </div>
 
           <div class="space-y-2 pt-2 border-t border-slate-100">
+            <span class="text-xs font-bold text-slate-800 block">Limpeza de Dados</span>
+            <p class="text-[11px] text-slate-500">Apague lançamentos de um mês específico ou remova históricos com mais de 6 meses.</p>
+            <button id="btnClearMonth" data-armed="false" class="w-full py-2 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center justify-center gap-2 transition">
+              <i data-lucide="calendar-x" class="w-4 h-4 text-slate-500"></i> Apagar dados de ${getMonthName(selectedYearMonth)}
+            </button>
+            <button id="btnClearOld6m" data-armed="false" class="w-full py-2 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-700 text-xs font-medium flex items-center justify-center gap-2 transition">
+              <i data-lucide="history" class="w-4 h-4 text-slate-500"></i> Apagar dados antigos (+6 meses)
+            </button>
+            <button id="btnResetDemo" data-armed="false" class="w-full py-2 px-4 rounded-xl border border-rose-200 hover:bg-rose-50 text-rose-700 text-xs font-medium flex items-center justify-center gap-2 transition">
+              <i data-lucide="trash-2" class="w-4 h-4"></i> Zerar Todos os Dados
+            </button>
+          </div>
+
+          <div class="space-y-2 pt-2 border-t border-slate-100">
             <span class="text-xs font-bold text-slate-800 block">Backup Manual (.json)</span>
             <button id="btnExportJSON" class="w-full py-2 px-4 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium flex items-center justify-center gap-2">
               <i data-lucide="download" class="w-4 h-4"></i> Exportar Backup (.json)
@@ -1707,9 +1699,6 @@
               <i data-lucide="upload" class="w-4 h-4"></i> Importar Backup (.json)
               <input type="file" id="inpImportJSON" accept=".json" class="hidden" />
             </label>
-            <button id="btnResetDemo" class="w-full py-2 px-4 rounded-xl border border-slate-200 hover:bg-slate-50 text-slate-600 text-xs font-medium">
-              Restaurar Dados de Exemplo
-            </button>
           </div>
         </div>
       `);
@@ -1766,11 +1755,53 @@
         reader.readAsText(file);
       });
 
-      document.getElementById('btnResetDemo').addEventListener('click', () => {
+      document.getElementById('btnClearMonth').addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        if (btn.dataset.armed !== 'true') {
+          btn.dataset.armed = 'true';
+          btn.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-700');
+          btn.textContent = `Confirmar: apagar tudo de ${getMonthName(selectedYearMonth)}?`;
+          return;
+        }
+        const beforeCount = state.transactions.length;
+        state.transactions = state.transactions.filter(t => !t.date.startsWith(selectedYearMonth));
+        const removed = beforeCount - state.transactions.length;
+        saveState();
+        closeModal();
+        showToast(removed > 0 ? `${removed} lançamento(s) de ${getMonthName(selectedYearMonth)} apagado(s).` : 'Nenhum lançamento neste mês.');
+        render();
+      });
+
+      document.getElementById('btnClearOld6m').addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        const cutoffYM = shiftMonth(TODAY_STR.slice(0, 7), -6);
+        if (btn.dataset.armed !== 'true') {
+          btn.dataset.armed = 'true';
+          btn.classList.add('bg-rose-50', 'border-rose-300', 'text-rose-700');
+          btn.textContent = `Confirmar: apagar anteriores a ${getMonthName(cutoffYM)}?`;
+          return;
+        }
+        const beforeCount = state.transactions.length;
+        state.transactions = state.transactions.filter(t => t.date.slice(0, 7) >= cutoffYM);
+        const removed = beforeCount - state.transactions.length;
+        saveState();
+        closeModal();
+        showToast(removed > 0 ? `${removed} lançamento(s) antigo(s) apagado(s).` : 'Nenhum lançamento com mais de 6 meses.');
+        render();
+      });
+
+      document.getElementById('btnResetDemo').addEventListener('click', (e) => {
+        const btn = e.currentTarget;
+        if (btn.dataset.armed !== 'true') {
+          btn.dataset.armed = 'true';
+          btn.classList.add('bg-rose-600', 'text-white');
+          btn.textContent = 'Confirmar: zerar absolutamente tudo?';
+          return;
+        }
         state = getDefaultState();
         saveState();
         closeModal();
-        showToast('Dados de exemplo restaurados!');
+        showToast('Todos os dados foram zerados.');
         render();
       });
     }
