@@ -230,9 +230,11 @@
 
     const TAG_COLORS = [
       { id: 'blue', label: 'Azul', bg: 'bg-blue-50', text: 'text-blue-700', border: 'border-blue-200', dot: 'bg-blue-500' },
-      { id: 'slate', label: 'Cinza', bg: 'bg-slate-100', text: 'text-slate-700', border: 'border-slate-200', dot: 'bg-slate-500' },
-      { id: 'sky', label: 'Celeste', bg: 'bg-sky-50', text: 'text-sky-700', border: 'border-sky-200', dot: 'bg-sky-500' },
-      { id: 'indigo', label: 'Índigo', bg: 'bg-indigo-50', text: 'text-indigo-700', border: 'border-indigo-200', dot: 'bg-indigo-500' }
+      { id: 'red', label: 'Vermelho', bg: 'bg-rose-50', text: 'text-rose-700', border: 'border-rose-200', dot: 'bg-rose-500' },
+      { id: 'green', label: 'Verde', bg: 'bg-emerald-50', text: 'text-emerald-700', border: 'border-emerald-200', dot: 'bg-emerald-500' },
+      { id: 'orange', label: 'Laranja', bg: 'bg-orange-50', text: 'text-orange-700', border: 'border-orange-200', dot: 'bg-orange-500' },
+      { id: 'yellow', label: 'Amarelo', bg: 'bg-amber-50', text: 'text-amber-700', border: 'border-amber-200', dot: 'bg-amber-500' },
+      { id: 'slate', label: 'Cinza', bg: 'bg-slate-100', text: 'text-slate-700', border: 'border-slate-200', dot: 'bg-slate-500' }
     ];
 
     function getDefaultState() {
@@ -641,12 +643,9 @@
               </p>
             </div>
 
-            <div class="grid grid-cols-2 gap-2 pt-1">
-              <button id="btnQuickIncome" class="py-2 px-3 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-xs font-medium flex items-center justify-center gap-1.5 transition">
-                <i data-lucide="arrow-down-left" class="w-3.5 h-3.5"></i> + Entrada
-              </button>
-              <button id="btnQuickDaily" class="py-2 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium flex items-center justify-center gap-1.5 transition">
-                <i data-lucide="coffee" class="w-3.5 h-3.5 text-blue-600"></i> + Diário
+            <div class="pt-1">
+              <button id="btnQuickDaily" class="w-full py-2.5 px-3 rounded-xl bg-slate-100 hover:bg-slate-200 text-slate-800 text-xs font-medium flex items-center justify-center gap-1.5 transition">
+                <i data-lucide="coffee" class="w-3.5 h-3.5 text-blue-600"></i> + Registrar no Diário
               </button>
             </div>
           </div>
@@ -733,8 +732,7 @@
 
       // Bind events
       document.getElementById('btnEditBalance').addEventListener('click', openEditBalanceModal);
-      document.getElementById('btnQuickIncome').addEventListener('click', () => openTransactionModal('income'));
-      document.getElementById('btnQuickDaily').addEventListener('click', () => openTransactionModal('daily'));
+      document.getElementById('btnQuickDaily').addEventListener('click', openDailyModal);
       document.getElementById('btnOpenHorizonDetail').addEventListener('click', () => openHorizonModal(horizon));
       document.getElementById('btnGoMovimentacoes').addEventListener('click', () => { activeTab = 'movimentacoes'; render(); });
       document.getElementById('btnGoDiario').addEventListener('click', () => { activeTab = 'diario'; render(); });
@@ -892,10 +890,14 @@
 
           <!-- Form rápido inline -->
           <form id="quickDailyForm" class="pt-2 border-t border-slate-100 grid grid-cols-1 sm:grid-cols-12 gap-2.5">
-            <input type="text" id="qdTitle" placeholder="O que aconteceu com seu dinheiro hoje? (ex: Almoço, Uber)" required class="sm:col-span-6 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
-            <input type="number" step="0.01" min="0.01" id="qdAmount" placeholder="Valor (R$)" required class="sm:col-span-3 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
-            <button type="submit" class="sm:col-span-3 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition">
-              Registrar Agora
+            <input type="text" id="qdTitle" placeholder="O que foi gasto hoje? (ex: Almoço, Uber)" required class="sm:col-span-5 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            <input type="number" step="0.01" min="0.01" id="qdAmount" placeholder="Valor (R$)" required class="sm:col-span-2 px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            <select id="qdSource" class="sm:col-span-3 px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white focus:outline-none focus:border-blue-500">
+              <option value="account">Conta / Pix / Débito</option>
+              <option value="card">Cartão de Crédito</option>
+            </select>
+            <button type="submit" class="sm:col-span-2 py-2.5 px-4 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium transition">
+              Registrar
             </button>
           </form>
         </section>
@@ -928,6 +930,7 @@
         e.preventDefault();
         const title = document.getElementById('qdTitle').value.trim();
         const amount = parseFloat(document.getElementById('qdAmount').value);
+        const source = document.getElementById('qdSource').value;
         if (!title || isNaN(amount) || amount <= 0) return;
 
         const date = selectedYearMonth === TODAY_STR.slice(0, 7) ? TODAY_STR : `${selectedYearMonth}-01`;
@@ -937,14 +940,15 @@
           title,
           amount,
           date,
-          status: 'paid',
+          status: source === 'account' ? 'paid' : 'planned',
           tag: 'Diário',
           tagColor: 'blue',
-          source: 'account',
+          source,
+          cardId: source === 'card' ? 'c1' : undefined,
           recurrence: 'none',
           createdAt: TODAY_STR
         });
-        state.currentBalance -= amount;
+        if (source === 'account') state.currentBalance -= amount;
         saveState();
         showToast('Gasto registrado no Diário!');
         render();
@@ -1302,28 +1306,107 @@
       });
     }
 
+    function openDailyModal() {
+      const defaultDate = selectedYearMonth === TODAY_STR.slice(0, 7) ? TODAY_STR : `${selectedYearMonth}-10`;
+      openModal('Novo Registro no Diário', `
+        <form id="formNewDaily" class="space-y-3.5">
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Descrição</label>
+            <input type="text" id="dTitle" placeholder="Ex: Almoço, Café, Uber, Mercado..." required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Valor (R$)</label>
+              <input type="number" step="0.01" min="0.01" id="dAmount" placeholder="0,00" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Data</label>
+              <input type="date" id="dDate" value="${defaultDate}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            </div>
+          </div>
+
+          <div>
+            <label class="block text-xs font-medium text-slate-600 mb-1">Meio de Pagamento</label>
+            <select id="dSource" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+              <option value="account">Conta / Pix / Débito</option>
+              <option value="card">Cartão de Crédito</option>
+            </select>
+          </div>
+
+          <div class="grid grid-cols-2 gap-3">
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Tag (opcional)</label>
+              <input type="text" id="dTag" placeholder="Ex: Alimentação, Lazer" class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm" />
+            </div>
+            <div>
+              <label class="block text-xs font-medium text-slate-600 mb-1">Cor da Tag</label>
+              <select id="dTagColor" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
+                ${TAG_COLORS.map(c => `<option value="${c.id}">${c.label}</option>`).join('')}
+              </select>
+            </div>
+          </div>
+
+          <button type="submit" class="w-full py-2.5 rounded-xl bg-blue-600 hover:bg-blue-700 text-white text-sm font-medium mt-2">Registrar no Diário</button>
+        </form>
+      `);
+
+      document.getElementById('formNewDaily').addEventListener('submit', (e) => {
+        e.preventDefault();
+        const title = document.getElementById('dTitle').value.trim();
+        const amount = parseFloat(document.getElementById('dAmount').value);
+        const date = document.getElementById('dDate').value;
+        const source = document.getElementById('dSource').value;
+        const tag = document.getElementById('dTag').value.trim() || 'Diário';
+        const tagColor = document.getElementById('dTagColor').value;
+
+        if (!title || isNaN(amount) || amount <= 0) return;
+
+        state.transactions.push({
+          id: 'tx_' + Date.now(),
+          kind: 'daily',
+          title,
+          amount,
+          date,
+          status: source === 'account' ? 'paid' : 'planned',
+          tag,
+          tagColor,
+          source,
+          cardId: source === 'card' ? 'c1' : undefined,
+          recurrence: 'none',
+          createdAt: TODAY_STR
+        });
+
+        if (source === 'account') {
+          state.currentBalance -= amount;
+        }
+
+        saveState();
+        closeModal();
+        showToast('Gasto registrado no Diário!');
+        render();
+      });
+    }
+
     function openTransactionModal(defaultKind = 'expense', defaultSource = 'account') {
+      const safeKind = defaultKind === 'income' ? 'income' : 'expense';
       const defaultDate = selectedYearMonth === TODAY_STR.slice(0, 7) ? TODAY_STR : `${selectedYearMonth}-10`;
       openModal('Novo Lançamento', `
         <form id="formNewTx" class="space-y-3.5">
-          <div class="grid grid-cols-3 gap-2">
+          <div class="grid grid-cols-2 gap-2">
             <label class="cursor-pointer">
-              <input type="radio" name="txKind" value="expense" class="peer sr-only" ${defaultKind === 'expense' ? 'checked' : ''} />
+              <input type="radio" name="txKind" value="expense" class="peer sr-only" ${safeKind === 'expense' ? 'checked' : ''} />
               <div class="text-center py-2 rounded-xl border border-slate-200 text-xs font-medium peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">Saída</div>
             </label>
             <label class="cursor-pointer">
-              <input type="radio" name="txKind" value="income" class="peer sr-only" ${defaultKind === 'income' ? 'checked' : ''} />
+              <input type="radio" name="txKind" value="income" class="peer sr-only" ${safeKind === 'income' ? 'checked' : ''} />
               <div class="text-center py-2 rounded-xl border border-slate-200 text-xs font-medium peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">Entrada</div>
-            </label>
-            <label class="cursor-pointer">
-              <input type="radio" name="txKind" value="daily" class="peer sr-only" ${defaultKind === 'daily' ? 'checked' : ''} />
-              <div class="text-center py-2 rounded-xl border border-slate-200 text-xs font-medium peer-checked:bg-blue-600 peer-checked:text-white peer-checked:border-blue-600 transition">Diário</div>
             </label>
           </div>
 
           <div>
             <label class="block text-xs font-medium text-slate-600 mb-1">Descrição</label>
-            <input type="text" id="txTitle" placeholder="Ex: Salário, Aluguel, Mercado..." required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+            <input type="text" id="txTitle" placeholder="Ex: Salário, Aluguel, Parcela..." required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -1349,7 +1432,7 @@
               <label class="block text-xs font-medium text-slate-600 mb-1">Status</label>
               <select id="txStatus" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
                 <option value="planned">Previsto (Futuro)</option>
-                <option value="paid" ${defaultKind === 'daily' ? 'selected' : ''}>Já Pago / Recebido</option>
+                <option value="paid">Já Pago / Recebido</option>
               </select>
             </div>
           </div>
