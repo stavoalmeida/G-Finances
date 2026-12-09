@@ -312,12 +312,31 @@
     let selectedCardFilter = 'all';
     let horizonChartInstance = null;
 
+    function migrateLegacyCardDates(targetState) {
+      if (!targetState || !Array.isArray(targetState.transactions) || !Array.isArray(targetState.cards)) return false;
+      let changed = false;
+      targetState.transactions.forEach(t => {
+        if (t.source === 'card' && !t.purchaseDate && t.date) {
+          const card = targetState.cards.find(c => c.id === t.cardId) || targetState.cards[0];
+          if (card) {
+            t.purchaseDate = t.date;
+            t.date = computeCardInvoiceDate(t.purchaseDate, card, 0);
+            changed = true;
+          }
+        }
+      });
+      return changed;
+    }
+
     function loadState() {
       try {
         const raw = localStorage.getItem(STORAGE_KEY);
         if (raw) {
           const parsed = JSON.parse(raw);
-          if (parsed && Array.isArray(parsed.transactions)) return parsed;
+          if (parsed && Array.isArray(parsed.transactions)) {
+            migrateLegacyCardDates(parsed);
+            return parsed;
+          }
         }
       } catch (e) {}
       return getDefaultState();
@@ -397,10 +416,12 @@
                 if (remoteState && Array.isArray(remoteState.transactions)) {
                   const localStr = JSON.stringify(state);
                   if (localStr !== data.payload) {
+                    const migrated = migrateLegacyCardDates(remoteState);
                     fbIsApplyingRemote = true;
                     state = remoteState;
                     saveState();
                     fbIsApplyingRemote = false;
+                    if (migrated) pushStateToFirebase();
                     render();
                   }
                 }
@@ -1773,6 +1794,12 @@
           existing.limit = limit;
           existing.closingDay = closingDay;
           existing.dueDay = dueDay;
+          state.transactions.forEach(t => {
+            if (t.source === 'card' && t.cardId === existing.id && t.status === 'planned' && t.purchaseDate) {
+              const offset = t.installmentCurrent ? (t.installmentCurrent - 1) : 0;
+              t.date = computeCardInvoiceDate(t.purchaseDate, existing, offset);
+            }
+          });
         } else {
           state.cards.push({
             id: 'c_' + Date.now(),
