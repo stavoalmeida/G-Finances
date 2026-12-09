@@ -261,16 +261,18 @@
     }
 
     function computeCardInvoiceDate(purchaseDateIso, card, parcelOffset = 0) {
-      if (!card) return purchaseDateIso;
+      if (!card || !purchaseDateIso) return purchaseDateIso;
       const [y, m, d] = purchaseDateIso.split('-').map(Number);
-      const closing = Number(card.closingDay) || 5;
+      const rawClosing = Number(card.closingDay) || 5;
       const due = Number(card.dueDay) || 12;
+      const purchaseMonthDays = new Date(y, m, 0).getDate();
+      const effectiveClosing = Math.min(rawClosing, purchaseMonthDays);
 
       let monthShift = 0;
-      if (due > closing) {
-        monthShift = d >= closing ? 1 : 0;
+      if (due > rawClosing) {
+        monthShift = d >= effectiveClosing ? 1 : 0;
       } else {
-        monthShift = d >= closing ? 2 : 1;
+        monthShift = d >= effectiveClosing ? 2 : 1;
       }
 
       const target = new Date(y, (m - 1) + monthShift + parcelOffset, 1);
@@ -279,6 +281,13 @@
       const maxD = new Date(ty, tm, 0).getDate();
       const finalDay = Math.min(due, maxD);
       return `${ty}-${String(tm).padStart(2, '0')}-${String(finalDay).padStart(2, '0')}`;
+    }
+
+    function formatInvoicePreview(purchaseDateIso, cardId) {
+      const card = getCardById(cardId);
+      if (!card || !purchaseDateIso) return '';
+      const invIso = computeCardInvoiceDate(purchaseDateIso, card, 0);
+      return `Fatura prevista: ${getMonthName(invIso.slice(0, 7))} (venc. ${fmtDateBR(invIso)})`;
     }
 
     function getDefaultState() {
@@ -1436,7 +1445,7 @@
               </div>
               <div>
                 <label class="block text-xs font-medium text-slate-600 mb-1">Data</label>
-                <input type="date" id="edDate" value="${tx.date}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+                <input type="date" id="edDate" value="${tx.purchaseDate || tx.date}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
               </div>
             </div>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -1489,9 +1498,11 @@
             state.currentBalance += tx.amount;
           }
 
+          const edCard = newCardId ? getCardById(newCardId) : null;
           tx.title = newTitle;
           tx.amount = newAmount;
-          tx.date = newDate;
+          tx.purchaseDate = newSource === 'card' ? newDate : undefined;
+          tx.date = (newSource === 'card' && edCard) ? computeCardInvoiceDate(newDate, edCard, 0) : newDate;
           tx.source = newSource;
           tx.cardId = newCardId;
           tx.status = newSource === 'account' ? 'paid' : 'planned';
@@ -1537,7 +1548,7 @@
             </div>
             <div>
               <label class="block text-xs font-medium text-slate-600 mb-1">Data</label>
-              <input type="date" id="etxDate" value="${tx.date}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
+              <input type="date" id="etxDate" value="${tx.purchaseDate || tx.date}" required class="w-full px-3.5 py-2.5 rounded-xl border border-slate-200 text-sm focus:outline-none focus:border-blue-500" />
             </div>
           </div>
           <div class="grid grid-cols-2 gap-3">
@@ -1617,10 +1628,13 @@
           else state.currentBalance += tx.amount;
         }
 
+        const etxCard = newCardId ? getCardById(newCardId) : null;
+        const parcelOffset = tx.installmentCurrent ? (tx.installmentCurrent - 1) : 0;
         tx.kind = newKind;
         tx.title = newTitle;
         tx.amount = newAmount;
-        tx.date = newDate;
+        tx.purchaseDate = newSource === 'card' ? newDate : undefined;
+        tx.date = (newSource === 'card' && etxCard) ? computeCardInvoiceDate(newDate, etxCard, parcelOffset) : newDate;
         tx.source = newSource;
         tx.cardId = newCardId;
         tx.status = newStatus;
@@ -1811,6 +1825,7 @@
               </select>
             </div>
           </div>
+          <p id="dInvoicePreview" class="hidden text-[11px] font-medium text-blue-700 bg-blue-50 px-3 py-1.5 rounded-lg"></p>
 
           <div class="grid grid-cols-2 gap-3">
             <div>
@@ -1829,9 +1844,19 @@
         </form>
       `);
 
-      document.getElementById('dSource').addEventListener('change', (e) => {
-        document.getElementById('dCardWrap').classList.toggle('hidden', e.target.value !== 'card');
-      });
+      const syncDailyPreview = () => {
+        const isCard = document.getElementById('dSource').value === 'card';
+        document.getElementById('dCardWrap').classList.toggle('hidden', !isCard);
+        const prev = document.getElementById('dInvoicePreview');
+        prev.classList.toggle('hidden', !isCard);
+        if (isCard) {
+          prev.textContent = formatInvoicePreview(document.getElementById('dDate').value, document.getElementById('dCardId').value);
+        }
+      };
+      document.getElementById('dSource').addEventListener('change', syncDailyPreview);
+      document.getElementById('dDate').addEventListener('change', syncDailyPreview);
+      document.getElementById('dCardId').addEventListener('change', syncDailyPreview);
+      syncDailyPreview();
 
       document.getElementById('formNewDaily').addEventListener('submit', (e) => {
         e.preventDefault();
@@ -1923,11 +1948,12 @@
               </select>
             </div>
           </div>
-          <div id="txCardWrap" class="${defaultSource === 'card' ? '' : 'hidden'}">
+          <div id="txCardWrap" class="${defaultSource === 'card' ? '' : 'hidden'} space-y-1.5">
             <label class="block text-xs font-medium text-slate-600 mb-1">Qual Cartão?</label>
             <select id="txCardId" class="w-full px-3 py-2.5 rounded-xl border border-slate-200 text-sm bg-white">
               ${state.cards.map(c => `<option value="${c.id}" ${selectedCardFilter === c.id ? 'selected' : ''}>${c.name} (Fecha dia ${c.closingDay} • Vence dia ${c.dueDay})</option>`).join('')}
             </select>
+            <p id="txInvoicePreview" class="text-[11px] font-medium text-blue-700 bg-blue-50 px-3 py-1.5 rounded-lg"></p>
           </div>
 
           <div class="grid grid-cols-2 gap-3">
@@ -1961,9 +1987,17 @@
         </form>
       `);
 
-      document.getElementById('txSource').addEventListener('change', (e) => {
-        document.getElementById('txCardWrap').classList.toggle('hidden', e.target.value !== 'card');
-      });
+      const syncTxPreview = () => {
+        const isCard = document.getElementById('txSource').value === 'card';
+        document.getElementById('txCardWrap').classList.toggle('hidden', !isCard);
+        if (isCard) {
+          document.getElementById('txInvoicePreview').textContent = formatInvoicePreview(document.getElementById('txDate').value, document.getElementById('txCardId').value);
+        }
+      };
+      document.getElementById('txSource').addEventListener('change', syncTxPreview);
+      document.getElementById('txDate').addEventListener('change', syncTxPreview);
+      document.getElementById('txCardId').addEventListener('change', syncTxPreview);
+      syncTxPreview();
 
       document.getElementById('formNewTx').addEventListener('submit', (e) => {
         e.preventDefault();
